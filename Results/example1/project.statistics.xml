@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<!-- generated on 2026-11-10T17:40:00.101360+00:00 by Eclipse SUMO GUI 1.26.0
+<!-- generated on 2026-12-01T08:32:06.038147-03:00 by Eclipse SUMO GUI 1.27.1
 <sumoConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/sumoConfiguration.xsd">
 
     <input>
@@ -27,7 +27,7 @@
     </report>
 
     <traci_server>
-        <remote-port value="63203"/>
+        <remote-port value="62703"/>
     </traci_server>
 
     <random_number>
@@ -42,3 +42,17 @@
     </gui_only>
 
 </sumoConfiguration>
+-->
+
+<statistics xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/statistic_file.xsd">
+    <performance clockBegin="1103129.74" clockEnd="1103154.51" clockDuration="24.77" traciDuration="4.56" realTimeFactor="9.75" vehicleUpdatesPerSecond="42.79" personUpdatesPerSecond="0.00" begin="0.00" end="241.50" duration="241.50"/>
+    <vehicles loaded="806" inserted="5" running="1" waiting="0"/>
+    <teleports total="0" jam="0" yield="0" wrongLane="0"/>
+    <safety collisions="0" emergencyStops="0" emergencyBraking="0"/>
+    <persons loaded="0" running="0" jammed="0"/>
+    <personTeleports total="0" abortWait="0" wrongDest="0"/>
+    <vehicleTripStatistics count="4" routeLength="667.49" speed="9.93" duration="72.12" waitingTime="11.62" timeLoss="26.53" departDelay="0.00" departDelayWaiting="-1.00" totalTravelTime="288.50" totalDepartDelay="0.00"/>
+    <pedestrianStatistics number="0" routeLength="0.00" duration="0.00" timeLoss="0.00"/>
+    <rideStatistics number="0"/>
+    <transportStatistics number="0"/>
+</statistics>

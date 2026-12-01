@@ -4,27 +4,30 @@ from .__action__ import Action
 from .__interpreter_and_set__ import InterpreterAndSet
 
 class EV:
-    def __init__(self, vehicles: dict, vehicle_id : str):
+    def __init__(self, vehicles: dict, vehicle_id : str, bins = dict, evses = dict, landfills = dict):
         # -----------------------------
         # Vehicle identification
         # -----------------------------
-        self.vehicle_id     = vehicle_id                                          # Vehicle ID
-        self.vehicle_type   = vehicles[self.vehicle_id]["type"]                   # Vehicle type
-        self.remaining_bins = 0
-        self.action         = Action(self)
-        self.int_and_set    = InterpreterAndSet(self)
+        self.vehicle_id     = vehicle_id
+        self.vehicle_type   = vehicles[self.vehicle_id]["type"]
 
         # -----------------------------
-        # Actions
-        # -----------------------------  
-        self.actions_dic = {
-            0: self.action.continue_travel,
-            1: self.action.skip_stop,
-            2: self.action.stop_parking,
-            3: self.action.recharge_substation
-            #4: self.action.bin_collection,
-            #5: self.action.return_to_landfill
-        }
+        # Vehicle state
+        # -----------------------------
+        self.remaining_bins = 0
+
+        # -----------------------------
+        # Vehicle controllers
+        # -----------------------------
+        self.action      = Action(self)
+        self.int_and_set = InterpreterAndSet(self)
+
+        # -----------------------------
+        # Places
+        # -----------------------------
+        self.bins = bins
+        self.evses = evses
+        self.landfills = landfills
         
         # -----------------------------
         # Add the vehicle
@@ -49,7 +52,6 @@ class EV:
         self.edge           = None # Current edge
         self.dest           = None # Current intermediate destination
         self.final_dest     = None # Final trip destination
-        self.penultimate_dest = None # Penultimate final trip destination
 
         # -----------------------------
         # Motion
@@ -69,7 +71,12 @@ class EV:
         self.dist_to_final = np.inf  # Distance to final destination (m)
         self.total_dist    = np.inf  # Total distance traveled (m)
         self.current_pos   = np.inf  # Vehicle position in lane
-        self.dist_to_local = np.inf  # Distance to specific location(m)                                                       
+        self.dist_to_local = np.inf  # Distance to specific location(m)  
+        self.distance_memory = {     # Dictionary to store distances to specific locations    
+            "bins": {},
+            "evses": {},
+            "landfills": {}
+        }                                                   
 
         # -----------------------------
         # Initial initialization
@@ -87,19 +94,13 @@ class EV:
         self.soc = round(100 * self.energy / self.capacity, 2) 
 
     def update_route(self):
-        edges =  self._get_route_edges()
         self.edge = traci.vehicle.getRoadID(self.vehicle_id)
-        self.dest = edges[-1]
+        self.dest = self._get_route_edges()[-1]
 
     def update_finalroute(self):
         edges = self._get_route_edges()
-        if len(edges) >=2 :
-            self.final_dest = edges[-1]
-            self.penultimate_dest = edges[-2]
-        else :
-            self.final_dest = edges[-1]
-            self.penultimate_dest = self.final_dest           
-    
+        self.final_dest = edges[-1]
+         
     def _get_route_edges(self):
         route_id = traci.vehicle.getRouteID(self.vehicle_id)
         return traci.route.getEdges(route_id)
@@ -136,13 +137,6 @@ class EV:
 
         self.current_pos = traci.vehicle.getLanePosition(self.vehicle_id)
 
-        self.leader =  traci.vehicle.getLeader(self.vehicle_id) #(near veh_id, dist to near veh_id)
-
-        if self.leader is not None:
-            self.gap = self.leader[1] #dist to near veh
-        else:
-            self.gap = np.inf
-
         return
 
     def update_distance_to_location(self, target_edge: str, target_pos: float = 0.0):
@@ -164,17 +158,19 @@ class EV:
                 self.dist_to_local = dist
 
         return
+    
+    def distances_to_places(self, places, place_type):
 
-    """
-    def distances_to_parkings(self):
+        # If vehicle is inside an intersection, use previous distances
         if self.edge == "" or self.edge.startswith(":"):
-            return {park: np.inf for park in self.parkings}
+            return self.distance_memory[place_type].copy()
 
         distances = {}
 
-        for parking in self.parkings:
-            edge_id = self.parking_edges[parking]
-            pos = self.parking_pos[parking]
+        for place, data in places.items():
+
+            edge_id = traci.lane.getEdgeID(data["lane"])
+            pos = data["startPos"]
 
             dist = traci.simulation.getDistanceRoad(
                 self.edge,
@@ -184,49 +180,48 @@ class EV:
                 isDriving=True
             )
 
-            distances[parking] = np.inf if dist < 0 else round(dist, 2)
+            distances[place] = np.inf if dist < 0 else round(dist, 2)
+
+        # Update specific distance memory
+        self.distance_memory[place_type] = distances.copy()
 
         return distances
 
-    def distances_to_stations(self):
-        if self.edge == "" or self.edge.startswith(":"):
-            return {station: np.inf for station in self.stations}
+    def distances_to_bins(self):
+        self.distance_to_bins = self.distances_to_places(
+            self.bins, "bins"
+        )
+        return self.distance_to_bins
 
-        distances = {}
 
-        for evse in self.stations:
-            edge_id = self.station_edges[evse]
-            pos = self.station_pos[evse]
+    def distances_to_evses(self):
+        self.distance_to_evses = self.distances_to_places(
+            self.evses, "evses"
+        )
+        return self.distance_to_evses
 
-            dist = traci.simulation.getDistanceRoad(
-                self.edge,
-                self.current_pos,
-                edge_id,
-                pos,
-                isDriving=True
-            )
 
-            distances[evse] = np.inf if dist < 0 else round(dist, 2)
+    def distances_to_landfills(self):
+        self.distance_to_landfills = self.distances_to_places(
+            self.landfills, "landfills"
+        )
+        return self.distance_to_landfills
 
-        return distances
-    """
     def general_up(self): 
         self.update_energy()
         self.update_motion()
         self.update_route()
-        # self.distances_to_parkings()
-        # self.distances_to_stations()
         self.update_distances()
+        self.update_capacity() 
         return
     
     def all_up(self): 
         self.update_energy()
         self.update_motion()
         self.update_route()
-        # self.distances_to_parkings()
-        # self.distances_to_stations()
         self.update_finalroute()
         self.update_distances()
+        self.update_capacity() 
         return
     
     """Create a route and add the vehicle to the simulation."""
@@ -251,28 +246,8 @@ class EV:
                     typeID=self.vehicle_type,
                     depart=traci.simulation.getTime()
         )
-        
-    def step(self, vector: list, params: tuple = ()):
-        """Execute the selected action."""
 
-        if self.vehicle_id not in traci.vehicle.getIDList():
-            return
+    def update_capacity(self):
+        self.current_capacity = 50
+        return 
 
-        action = int(np.argmax(vector))
-
-        if action in (0, 1):
-            self.actions_dic[action]()
-
-        elif action in (2, 3):
-            self.actions_dic[action](*params)
-
-    def get_obs(self):
-        obs = [
-            self.speed/self.max_speed,
-            self.acceleration/self.max_accel,
-            self.soc/100,
-            self.dist_to_dest / 1000,
-            self.dist_to_final / 1000,
-            min(self.gap / 50, 1)
-        ]
-        return obs

@@ -20,7 +20,6 @@ class Register :
 
         return
     
-
     def setup_results_and_headers(self):
 
         # Remove only this EV's CSV file (if it exists)

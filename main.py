@@ -57,6 +57,8 @@ for ev in env.evs:
 env.step(action)
 
 while traci.simulation.getTime() < env.max_time:
+    env.step(action)
+
     obs = env.get_obs()
 
     a = 1

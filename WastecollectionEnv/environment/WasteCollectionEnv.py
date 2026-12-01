@@ -2,10 +2,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from WastecollectionEnv.sumo import Sumo
 from WastecollectionEnv.ev import EV
-from WastecollectionEnv.sumo.__get_places__ import PlacesManager
-# from EVGarbageCollector.TruckControl.__init__ import Control
 import gymnasium as gym
-import numpy as np
 import random
 import traci
 
@@ -48,7 +45,7 @@ class EVGarbageTruck(gym.Env):
         
         self.ids        = vehicles.keys()
         self.general    = Initgeneral(config, start)   # Time control and global parameters
-        self.evs        = [EV(vehicles, vehicle_id) for vehicle_id in self.ids]
+        self.evs        = [EV(vehicles, vehicle_id, bins, evses, landfills) for vehicle_id in self.ids]
         
         
         self.done       = False                                  # Episode termination flag
@@ -62,8 +59,9 @@ class EVGarbageTruck(gym.Env):
         # filtrar se a action já está no destino. Se já estiver faça nada
         for ev in self.evs:
             destination = self.action_decoder[action[ev.vehicle_id].index(1)]
-            if ev.final_dest == self.destinations[destination]["edge"]:
-                continue
+            if ev.final_dest == ev.edge:
+                traci.close()
+                
 
             else:
                 # O EV tem que ir para o outro destino
@@ -104,8 +102,22 @@ class EVGarbageTruck(gym.Env):
         # observation: what the agent can "see" - EV position, velocity, soc, etc.
 
         obs = dict()
+        time_encoder = traci.simulation.getTime() / self.max_time
+
+
         for ev in self.evs:
             ev.general_up()
+            
+            speed = ev.speed / ev.max_speed
+            acceleration = ev.acceleration / ev.max_accel
+            soc = ev.soc / 100
+            current_capacity = ev.current_capacity / ev.capacity
+            dist_to_bins = ev.distances_to_bins()
+
+            print("destino",ev.final_dest)
+            print("edge atual:", ev.edge)
+            print("Distância para os contêineres:", dist_to_bins)
+            
             obs[ev.vehicle_id] = [ev.soc, ev.dist_to_final, ev.dist_to_dest, ev.edge, ev.dest, ev.final_dest, ev.speed]
             obs[ev.vehicle_id] = [
                 #time encoder
