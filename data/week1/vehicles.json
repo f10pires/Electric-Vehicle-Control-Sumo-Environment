@@ -1,0 +1,14 @@
+{
+    "ev1":{
+        "type": "ElectricTruck",
+        "waste_capacity_kg": 10000,
+        "body_volume_m3": 16,
+        "compaction_density_kg_m3": 350,
+        "max_payload_kg": 8000,
+        "Emax": 40,
+        "destination_id":"E103",
+        "route_id":"Route",
+        "initial_edge":"E165",
+        "Demand": ["E170","-E186", "-E16", "-E23"]
+    }
+}
