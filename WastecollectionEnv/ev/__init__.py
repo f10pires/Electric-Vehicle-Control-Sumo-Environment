@@ -4,7 +4,7 @@ from .__action__ import Action
 from .__interpreter_and_set__ import InterpreterAndSet
 
 class EV:
-    def __init__(self, vehicles: dict, vehicle_id : str, bins = dict, evses = dict, landfills = dict):
+    def __init__(self, vehicles: dict, vehicle_id : str, bins = None, evses = None, landfills = None):
         # -----------------------------
         # Vehicle identification
         # -----------------------------
@@ -15,6 +15,17 @@ class EV:
         # Vehicle state
         # -----------------------------
         self.remaining_bins = 0
+        self.arrived        = False # True when SUMO removed the vehicle (end of route)
+        self.free           = False # True when stopped and ready for a new action
+        self.served         = False # True when the service at the current target was done (or is charging)
+        self.stop_place     = None  # Stopping place where the vehicle is stopped ("" = waiting stop, None = moving)
+
+        # -----------------------------
+        # Waste state
+        # -----------------------------
+        self.waste_capacity = float(vehicles[self.vehicle_id]["waste_capacity_kg"]) # Max waste load (kg)
+        self.waste_load     = 0.0                                                   # Current waste load (kg)
+        self.empty_mass     = None  # Empty truck mass (kg). If set, the SUMO mass follows the load
 
         # -----------------------------
         # Vehicle controllers
@@ -25,9 +36,9 @@ class EV:
         # -----------------------------
         # Places
         # -----------------------------
-        self.bins = bins
-        self.evses = evses
-        self.landfills = landfills
+        self.bins = bins or {}
+        self.evses = evses or {}
+        self.landfills = landfills or {}
         
         # -----------------------------
         # Add the vehicle
@@ -45,6 +56,7 @@ class EV:
         self.energy_regen   = 0.0 # Total regenerated energy (kWh)
         self.capacity       = 0.0 # Total battery capacity (kWh)
         self.soc            = 0.0 # State of charge (%)
+        self.energy_used    = 0.0 # Total energy consumed (kWh)
 
         # -----------------------------
         # Location and route
@@ -52,6 +64,7 @@ class EV:
         self.edge           = None # Current edge
         self.dest           = None # Current intermediate destination
         self.final_dest     = None # Final trip destination
+        self.target         = None # Place chosen by the last action (bin, evse or landfill id)
 
         # -----------------------------
         # Motion
@@ -72,11 +85,11 @@ class EV:
         self.total_dist    = np.inf  # Total distance traveled (m)
         self.current_pos   = np.inf  # Vehicle position in lane
         self.dist_to_local = np.inf  # Distance to specific location(m)  
-        self.distance_memory = {     # Dictionary to store distances to specific locations    
-            "bins": {},
-            "evses": {},
-            "landfills": {}
-        }                                                   
+        self.distance_memory = {     # Dictionary to store distances to specific locations
+            "bins": {place: np.inf for place in self.bins},
+            "evses": {place: np.inf for place in self.evses},
+            "landfills": {place: np.inf for place in self.landfills}
+        }
 
         # -----------------------------
         # Initial initialization
@@ -91,7 +104,8 @@ class EV:
         self.energy = round(float(traci.vehicle.getParameter(self.vehicle_id, "device.battery.chargeLevel")) / 1000, 2)
         self.energy_loaded = round(float(traci.vehicle.getParameter(self.vehicle_id, "device.battery.energyCharged")) / 1000, 2)
         self.capacity = round(float(traci.vehicle.getParameter(self.vehicle_id, "device.battery.capacity")) / 1000, 2)
-        self.soc = round(100 * self.energy / self.capacity, 2) 
+        self.soc = round(100 * self.energy / self.capacity, 2)
+        self.energy_used = round(float(traci.vehicle.getParameter(self.vehicle_id, "device.battery.totalEnergyConsumed")) / 1000, 4)
 
     def update_route(self):
         self.edge = traci.vehicle.getRoadID(self.vehicle_id)
@@ -102,8 +116,8 @@ class EV:
         self.final_dest = edges[-1]
          
     def _get_route_edges(self):
-        route_id = traci.vehicle.getRouteID(self.vehicle_id)
-        return traci.route.getEdges(route_id)
+        # getRoute reads the vehicle's current route (also after changeTarget)
+        return traci.vehicle.getRoute(self.vehicle_id)
     
     def update_motion(self):
         self.speed = round(traci.vehicle.getSpeed(self.vehicle_id), 2)
@@ -207,22 +221,37 @@ class EV:
         )
         return self.distance_to_landfills
 
-    def general_up(self): 
-        self.update_energy()
-        self.update_motion()
-        self.update_route()
-        self.update_distances()
-        self.update_capacity() 
-        return
-    
-    def all_up(self): 
+    def general_up(self):
+        # Vehicle left the simulation: keep the last known values
+        if self.arrived:
+            return
+
         self.update_energy()
         self.update_motion()
         self.update_route()
         self.update_finalroute()
         self.update_distances()
-        self.update_capacity() 
         return
+
+    def all_up(self):
+        self.update_energy()
+        self.update_motion()
+        self.update_route()
+        self.update_finalroute()
+        self.update_distances()
+        return
+
+    def update_stop(self):
+        """Update where the vehicle is stopped. Returns the place if it just stopped there."""
+        place = None
+
+        if traci.vehicle.isStopped(self.vehicle_id):
+            stops = traci.vehicle.getStops(self.vehicle_id)
+            place = stops[0].stoppingPlaceID if stops else ""
+
+        new_place = place if place != self.stop_place else None
+        self.stop_place = place
+        return new_place
     
     """Create a route and add the vehicle to the simulation."""
     def _add_vehicle(self,destination_id: str, initial_edge: str, route_id: str ):
@@ -247,7 +276,34 @@ class EV:
                     depart=traci.simulation.getTime()
         )
 
-    def update_capacity(self):
-        self.current_capacity = 50
-        return 
+    # -----------------------------
+    # Waste and battery control
+    # -----------------------------
+    def load_waste(self, amount: float):
+        self.waste_load = min(self.waste_load + amount, self.waste_capacity)
+        self.update_mass()
+        return
+
+    def unload_waste(self):
+        """Empty the truck. Returns the unloaded amount (kg)."""
+        unloaded = self.waste_load
+        self.waste_load = 0.0
+        self.update_mass()
+        return unloaded
+
+    def update_mass(self):
+        """Vehicle mass = empty mass + waste load (changes the energy consumption)."""
+        if self.empty_mass is not None:
+            traci.vehicle.setMass(self.vehicle_id, self.empty_mass + self.waste_load)
+        return
+
+    def free_capacity(self):
+        return self.waste_capacity - self.waste_load
+
+    def set_soc(self, soc: float):
+        """Set the battery state of charge (0 to 1)."""
+        capacity = float(traci.vehicle.getParameter(self.vehicle_id, "device.battery.capacity"))
+        traci.vehicle.setParameter(self.vehicle_id, "device.battery.chargeLevel", str(soc * capacity))
+        self.update_energy()
+        return
 

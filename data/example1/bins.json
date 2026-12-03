@@ -5,7 +5,11 @@
         "endPos": 18.0,
         "roadsideCapacity": 1,
         "angle": 0,
-        "max_capacity_kg": 6000
+        "max_capacity_kg": 6000,
+        "fill_rate_kg_h": 900,
+        "containers": 4,
+        "container_volume_m3": 5,
+        "deposit_rate_h": 50
     },
     "BIN-B": {
         "lane": "-E23_0",
@@ -13,7 +17,11 @@
         "endPos": 18.0,
         "roadsideCapacity": 1,
         "angle": 0,
-        "max_capacity_kg": 6000
+        "max_capacity_kg": 6000,
+        "fill_rate_kg_h": 600,
+        "containers": 4,
+        "container_volume_m3": 5,
+        "deposit_rate_h": 30
     },
     "BIN-C": {
         "lane": "E170_0",
@@ -21,7 +29,11 @@
         "endPos": 18.0,
         "roadsideCapacity": 1,
         "angle": 0,
-        "max_capacity_kg": 6000
+        "max_capacity_kg": 6000,
+        "fill_rate_kg_h": 1200,
+        "containers": 4,
+        "container_volume_m3": 5,
+        "deposit_rate_h": 80
     },
     "BIN-D": {
         "lane": "-E186_0",
@@ -29,6 +41,10 @@
         "endPos": 18.0,
         "roadsideCapacity": 1,
         "angle": 0,
-        "max_capacity_kg": 6000
+        "max_capacity_kg": 6000,
+        "fill_rate_kg_h": 750,
+        "containers": 4,
+        "container_volume_m3": 5,
+        "deposit_rate_h": 40
     }
 }

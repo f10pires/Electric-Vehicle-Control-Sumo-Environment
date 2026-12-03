@@ -19,8 +19,11 @@ class AdditionalXML:
 
             if "emptyColor" in values:
                 params["emptyColor"] = values.pop("emptyColor")
-            if "max_capacity_kg" in values:
-                params["max_capacity_kg"] = values.pop("max_capacity_kg")
+            # Waste model data are not SUMO attributes: keep them as params
+            for key in ("max_capacity_kg", "fill_rate_kg_h", "containers",
+                        "container_volume_m3", "deposit_rate_h"):
+                if key in values:
+                    params[key] = values.pop(key)
 
             values["id"] = element_id
             element = ET.SubElement(

@@ -6,6 +6,9 @@ class Action:
         self.ev = ev
         self.stop_duration = 43200
         self.charging_stop_flag = 1
+        self.hold_duration = 1e7       # Wait for the next action (s, float: TraCI warns on large ints)
+        self.hold_stop_flag = 1        # Parking: leaves the lane free
+        self.verbose = False           # Print the action messages (slow when training)
 
         self.action_dict = {
         0:  "Continue Travel",  # 00000
@@ -19,6 +22,10 @@ class Action:
         8:  "Skip stop",        # 01000
         }
 
+
+    def _print(self, *args):
+        if self.verbose:
+            print(*args)
 
     # -----------------------------
     # Route control
@@ -75,17 +82,17 @@ class Action:
 
 
         # Route metrics
-        print("\n========== New Route ==========")
-        print(f"Vehicle ID     : {self.ev.vehicle_id}")
-        print(f"Simulation Time: {traci.simulation.getTime():.1f} s")
-        print(f"Origin Edge    : {self.ev.edge}")
-        print(f"Destination    : {destination_id}")
-        print(f"Edges          : {route_edges}")
-        print(f"Number of Edges: {len(route_edges)}")
-        print(f"Length         : {distances[min_travel_time_route]:.2f} m")
-        print(f"Travel Time    : {travel_times[min_travel_time_route]:.2f} s")
-        print(f"Cost           : {0:.2f}")  # Placeholder for cost calculation
-        print("===============================\n")
+        self._print("\n========== New Route ==========")
+        self._print(f"Vehicle ID     : {self.ev.vehicle_id}")
+        self._print(f"Simulation Time: {traci.simulation.getTime():.1f} s")
+        self._print(f"Origin Edge    : {self.ev.edge}")
+        self._print(f"Destination    : {destination_id}")
+        self._print(f"Edges          : {route_edges}")
+        self._print(f"Number of Edges: {len(route_edges)}")
+        self._print(f"Length         : {distances[min_travel_time_route]:.2f} m")
+        self._print(f"Travel Time    : {travel_times[min_travel_time_route]:.2f} s")
+        self._print(f"Cost           : {0:.2f}")  # Placeholder for cost calculation
+        self._print("===============================\n")
 
         traci.vehicle.setRoute(self.ev.vehicle_id, route_edges)
 
@@ -104,31 +111,31 @@ class Action:
                 )
         
             # Route metrics
-            print("\n========== New Route ==========")
-            print(f"Vehicle ID     : {self.ev.vehicle_id}")
-            print(f"Simulation Time: {traci.simulation.getTime():.1f} s")
-            print(f"Origin Edge    : {self.ev.edge}")
-            print(f"Destination    : {destination_id}")
-            print(f"Edges          : {route.edges}")
-            print(f"Number of Edges: {len(route.edges)}")
-            print(f"Length         : {route.length:.2f} m")
-            print(f"Travel Time    : {route.travelTime:.2f} s")
-            print(f"Cost           : {route.cost:.2f}")
-            print("===============================\n")
+            self._print("\n========== New Route ==========")
+            self._print(f"Vehicle ID     : {self.ev.vehicle_id}")
+            self._print(f"Simulation Time: {traci.simulation.getTime():.1f} s")
+            self._print(f"Origin Edge    : {self.ev.edge}")
+            self._print(f"Destination    : {destination_id}")
+            self._print(f"Edges          : {route.edges}")
+            self._print(f"Number of Edges: {len(route.edges)}")
+            self._print(f"Length         : {route.length:.2f} m")
+            self._print(f"Travel Time    : {route.travelTime:.2f} s")
+            self._print(f"Cost           : {route.cost:.2f}")
+            self._print("===============================\n")
 
             traci.vehicle.setRoute(self.ev.vehicle_id, route.edges)
 
     def set_target(self, destination_id: str):
         """Change the vehicle destination and let SUMO recalculate the route."""
-        print("\n========= Change Target =========")
-        print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
-        print(f"Vehicle ID      : {self.ev.vehicle_id}")
-        print(f"Old destination : {self.ev.dest}")
-        print(f"New Target      : {destination_id}")
+        self._print("\n========= Change Target =========")
+        self._print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
+        self._print(f"Vehicle ID      : {self.ev.vehicle_id}")
+        self._print(f"Old destination : {self.ev.dest}")
+        self._print(f"New Target      : {destination_id}")
 
         traci.vehicle.changeTarget(self.ev.vehicle_id, destination_id)
 
-        print("=================================\n")
+        self._print("=================================\n")
 
     # -----------------------------
     # Vehicle dynamic control
@@ -156,16 +163,17 @@ class Action:
     # -----------------------------
     # State control and logistics
     # -----------------------------
-    def recharge_substation(self, station_edge: str, station_id: str):
+    def recharge_substation(self, station_edge: str, station_id: str, change_target: bool = True):
         """Route the vehicle to a charging station and schedule a charging stop."""
-        print("\n====== Charging Request ======")
-        print(f"Vehicle ID      : {self.ev.vehicle_id}")
-        print(f"Station ID      : {station_id}")
-        print(f"Station Edge    : {station_edge}")
-        print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
-        print("==============================")
+        self._print("\n====== Charging Request ======")
+        self._print(f"Vehicle ID      : {self.ev.vehicle_id}")
+        self._print(f"Station ID      : {station_id}")
+        self._print(f"Station Edge    : {station_edge}")
+        self._print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
+        self._print("==============================")
 
-        traci.vehicle.changeTarget(self.ev.vehicle_id, station_edge)
+        if change_target:
+            traci.vehicle.changeTarget(self.ev.vehicle_id, station_edge)
         traci.vehicle.setChargingStationStop(
             self.ev.vehicle_id,
             station_id,
@@ -175,12 +183,12 @@ class Action:
 
     def stop_parking(self, parking_edge: str, parking_id: str):
         
-        print("\n======= Parking Request =======")
-        print(f"Vehicle ID      : {self.ev.vehicle_id}")
-        print(f"Parking ID      : {parking_id}")
-        print(f"Parking Edge    : {parking_edge}")
-        print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
-        print("===============================")
+        self._print("\n======= Parking Request =======")
+        self._print(f"Vehicle ID      : {self.ev.vehicle_id}")
+        self._print(f"Parking ID      : {parking_id}")
+        self._print(f"Parking Edge    : {parking_edge}")
+        self._print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
+        self._print("===============================")
         
         traci.vehicle.changeTarget(self.ev.vehicle_id, parking_edge)
         traci.vehicle.setParkingAreaStop(
@@ -189,41 +197,122 @@ class Action:
             duration=self.stop_duration
         )
     
-    def waste_collection(self, bin_edge: str, bin_id: str):
-        
-        print("\n======= Collection Request =======")
-        print(f"Vehicle ID      : {self.ev.vehicle_id}")
-        print(f"Bin ID      : {bin_id}")
-        print(f"Bin Edge    : {bin_edge}")
-        print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
-        print("===============================")
-        
+    def waste_collection(self, bin_edge: str, bin_id: str, duration: float = 90.0, change_target: bool = True):
+
+        self._print("\n======= Collection Request =======")
+        self._print(f"Vehicle ID      : {self.ev.vehicle_id}")
+        self._print(f"Bin ID      : {bin_id}")
+        self._print(f"Bin Edge    : {bin_edge}")
+        self._print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
+        self._print("===============================")
+
+        if change_target:
+            traci.vehicle.changeTarget(self.ev.vehicle_id, bin_edge)
         traci.vehicle.setParkingAreaStop(
             self.ev.vehicle_id,
             bin_id,
-            duration=90
+            duration=float(duration)
         )
 
         collection_flag = True
         
         return collection_flag
 
-    def go_to_landfill(self, landfill_edge: str, landfill_id: str):
+    def go_to_landfill(self, landfill_edge: str, landfill_id: str, duration: float = None, change_target: bool = True):
 
-        """Route the vehicle to the landfill."""
-        print("\n======= Landfill Request =======")
-        print(f"Vehicle ID      : {self.ev.vehicle_id}")
-        print(f"Landfill ID      : {landfill_id}")
-        print(f"Landfill Edge    : {landfill_edge}")
-        print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
-        print("===============================")
+        """Route the vehicle to the landfill (stop = unloading time)."""
+        duration = self.stop_duration if duration is None else duration
+        self._print("\n======= Landfill Request =======")
+        self._print(f"Vehicle ID      : {self.ev.vehicle_id}")
+        self._print(f"Landfill ID      : {landfill_id}")
+        self._print(f"Landfill Edge    : {landfill_edge}")
+        self._print(f"Simulation Time : {traci.simulation.getTime():.1f} s")
+        self._print("===============================")
 
-        traci.vehicle.changeTarget(self.ev.vehicle_id, landfill_edge)
+        if change_target:
+            traci.vehicle.changeTarget(self.ev.vehicle_id, landfill_edge)
         traci.vehicle.setParkingAreaStop(
             self.ev.vehicle_id,
             landfill_id,
-            duration=self.stop_duration
+            duration=float(duration)
         )
+
+    def route_end(self):
+        """Last edge of the current route."""
+        return traci.vehicle.getRoute(self.ev.vehicle_id)[-1]
+
+    def loop_route(self, target_edge: str):
+        """Route that leaves the current edge and comes back to target_edge.
+        Used when the place is on the current edge but already behind the vehicle
+        (SUMO refuses a stop that is not downstream the route)."""
+        current = traci.vehicle.getRoadID(self.ev.vehicle_id)
+        if current == "" or current.startswith(":"):
+            raise traci.TraCIException(f"Vehicle '{self.ev.vehicle_id}' is not on a normal edge.")
+
+        # Shortest way back to target_edge through each edge reachable from the current one
+        best = None
+        for lane_index in range(traci.edge.getLaneNumber(current)):
+            for link in traci.lane.getLinks(f"{current}_{lane_index}"):
+                next_edge = traci.lane.getEdgeID(link[0])
+                route = traci.simulation.findRoute(next_edge, target_edge, vType=self.ev.vehicle_type)
+                if route.edges and (best is None or route.travelTime < best.travelTime):
+                    best = route
+
+        if best is None:
+            raise traci.TraCIException(f"No loop route from '{current}' back to '{target_edge}'.")
+
+        traci.vehicle.setRoute(self.ev.vehicle_id, [current] + list(best.edges))
+        self._print(f"Loop route to {target_edge}: {len(best.edges) + 1} edges")
+
+    def hold_at_end(self, lane_id: str, pos: float = None):
+        """Park on the lane (default: at its end) and wait there for the next action,
+        so SUMO does not remove the vehicle at the end of the route.
+        pos just after the place makes SUMO put the wait after the place stop,
+        also when the route passes twice on the same edge (loop route)."""
+        edge_id = traci.lane.getEdgeID(lane_id)
+        lane_index = int(lane_id.rsplit("_", 1)[1])
+        lane_length = traci.lane.getLength(lane_id)
+        pos = lane_length if pos is None else min(pos, lane_length)
+
+        # A stop at the same lane and position as an existing one only modifies it
+        # in SUMO (e.g. the wait where the vehicle is stopped now): shift the new one
+        for stop in traci.vehicle.getStops(self.ev.vehicle_id):
+            if stop.lane == lane_id and abs(stop.endPos - pos) < 1.0:
+                pos = pos + 2.0 if pos + 2.0 <= lane_length else pos - 2.0
+
+        traci.vehicle.setStop(
+            self.ev.vehicle_id,
+            edge_id,
+            pos=pos,
+            laneIndex=lane_index,
+            duration=self.hold_duration,
+            flags=self.hold_stop_flag
+        )
+
+    def is_busy(self, service_places: dict):
+        """True while the vehicle is stopped at a service place (e.g. collecting a bin)."""
+        if not traci.vehicle.isStopped(self.ev.vehicle_id):
+            return False
+
+        stops = traci.vehicle.getStops(self.ev.vehicle_id)
+        return bool(stops) and stops[0].stoppingPlaceID in service_places
+
+    def is_free(self, service_places: dict):
+        """True when the vehicle is stopped and ready for a new action
+        (waiting, charging or at the landfill), i.e. not collecting."""
+        if not traci.vehicle.isStopped(self.ev.vehicle_id):
+            return False
+
+        return not self.is_busy(service_places)
+
+    def clear_stops(self):
+        """Remove pending stops (keeps the stop the vehicle is currently at)."""
+        stops = traci.vehicle.getStops(self.ev.vehicle_id)
+        first = 1 if traci.vehicle.isStopped(self.ev.vehicle_id) else 0
+
+        # Remove from last to first so the indexes stay valid
+        for i in reversed(range(first, len(stops))):
+            traci.vehicle.replaceStop(self.ev.vehicle_id, i, "")
 
     def skip_stop(self):
         """Resume the vehicle after a scheduled stop."""

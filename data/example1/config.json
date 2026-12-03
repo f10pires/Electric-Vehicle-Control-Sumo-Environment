@@ -8,14 +8,111 @@
     "statistic-output":"Results/example1/project.statistics.xml",
     "tripinfo-output": "Results/example1/triping.xml",
     "stat": "data/example1/xml/stat.xml",
+    "gui" : false,
     "seed" : "42",
-    "time-to-teleport": "-1",
+    "time-to-teleport": "300",
 
     "random-trip" : "WastecollectionEnv/Tools/randomTrips.py",
 
     "period": "1",
     "delay": "80",
     "step": "0.5",
+    "decision_interval" : 120,
+    "warmup_s" : 1800,
+    "garage" : "landfill1",
+    "vary_traffic" : true,
+    "generate_routes" : true,
+    "sim_outputs" : true,
+    "sumo_warnings" : false,
+    "episode_time" : 14400,
+    "initial_fill" : [0.2, 0.6],
+    "initial_soc" : [0.5, 1.0],
+    "max_obs_dist" : "auto",
+    "obs_dist_margin" : 1.25,
+
+    "reward_weights" : {
+        "collected" : 0.5,
+        "unloaded" : 0.5,
+        "overflow" : 2.0,
+        "energy" : 0.05,
+        "switch" : 0.1,
+        "battery_empty" : 100
+    },
+    "soc_min" : 20,
+    "cost_weight" : 0,
+
+    "level" : 2,
+    "levels" : {
+        "0" : {
+            "description" : "Debug: linear and deterministic fill, truck limited by weight only",
+            "fill_model" : "linear",
+            "truck_model" : "weight",
+            "episode_time" : 14400,
+            "collection_time_s" : 90,
+            "unload_time_s" : 60
+        },
+        "1" : {
+            "description" : "Realistic capacities + stochastic fill (compound Poisson with daily profile)",
+            "fill_model" : "poisson",
+            "truck_model" : "compacted",
+            "episode_time" : 14400,
+            "collection_time_s" : 90,
+            "unload_time_s" : 60
+        },
+        "2" : {
+            "description" : "Level 1 + 8 h shift, 4x demand, tight battery, load-dependent mass and service times",
+            "fill_model" : "poisson",
+            "demand_scale" : 4,
+            "truck_model" : "compacted",
+            "episode_time" : 28800,
+            "initial_soc" : [0.3, 0.6],
+            "load_mass" : true,
+            "empty_mass_kg" : 12000,
+            "battery_capacity_kwh" : 336,
+            "charging_power_kw" : 150,
+            "service_time_container_s" : 45,
+            "unload_time_s" : 600
+        }
+    },
+
+    "waste_model" : {
+        "loose_density_kg_m3" : 100,
+        "deposit_volume_m3" : [0.05, 0.5],
+        "day_factor_sigma" : 0.2,
+        "daily_profile" : [0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 1.0, 1.8, 2.0, 1.6, 1.2, 1.1,
+                           1.2, 1.1, 1.0, 1.0, 1.1, 1.4, 1.8, 1.9, 1.6, 1.1, 0.6, 0.35],
+        "weekend_profile" : [0.3, 0.2, 0.15, 0.1, 0.1, 0.15, 0.3, 0.6, 1.0, 1.5, 1.8, 1.8,
+                             1.6, 1.4, 1.2, 1.1, 1.1, 1.3, 1.6, 1.7, 1.5, 1.1, 0.7, 0.45]
+    },
+
+    "week" : {
+        "mode" : "shift",
+        "days_per_episode" : 7,
+        "start_day" : 0,
+        "random_day" : true,
+        "overnight_soc" : 1.0,
+        "weekday" : {
+            "shift_start_h" : 6,
+            "shift_hours_factor" : 1.0,
+            "traffic_scale" : 1.0,
+            "demand_factor" : 1.0,
+            "profile" : "daily_profile"
+        },
+        "saturday" : {
+            "shift_start_h" : 7,
+            "shift_hours_factor" : 0.75,
+            "traffic_scale" : 0.6,
+            "demand_factor" : 1.1,
+            "profile" : "weekend_profile"
+        },
+        "sunday" : {
+            "shift_start_h" : 8,
+            "shift_hours_factor" : 0.75,
+            "traffic_scale" : 0.4,
+            "demand_factor" : 1.2,
+            "profile" : "weekend_profile"
+        }
+    },
     "Max_time" : 86400,
     "Waiting_time" : 60,
     "destin flag" : "False",

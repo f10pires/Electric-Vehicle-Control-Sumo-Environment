@@ -4,15 +4,19 @@ import traci
 
 class RandomVeh:
 
-    def __init__(self, config):
+    def __init__(self, config, exclude=()):
 
         self.config = config
+        self.exclude = set(exclude)   # Parking areas that are not destinations (bins, landfills)
         self.refdist = 0.0
 
-        self.edges = set([edge for edge in traci.edge.getIDList()if not edge.startswith(":")])
+        # Sorted lists (not sets): the set order changes between processes
+        # (PYTHONHASHSEED) and would change the random routes for the same seed
+        self.edges = sorted(edge for edge in traci.edge.getIDList() if not edge.startswith(":"))
 
         self.vehicle_type = config["vTypes"]
-        self.max_vehicles = config["Max_vehicles"]
+        # Number of vehicles scaled by the traffic of the day (e.g. weekend)
+        self.max_vehicles = int(round(config["Max_vehicles"] * float(config.get("traffic_scale", 1.0))))
 
         # Fix random seed for reproducibility
         random.seed(int(config["seed"]))
@@ -25,8 +29,8 @@ class RandomVeh:
         # -------------------------------------------------
         # Get all parking areas and charging stations
         # -------------------------------------------------
-        self.parkings = set(traci.parkingarea.getIDList())
-        self.stations = set(traci.chargingstation.getIDList())
+        self.parkings = sorted(p for p in traci.parkingarea.getIDList() if p not in self.exclude)
+        self.stations = sorted(traci.chargingstation.getIDList())
 
         # -------------------------------------------------
         # Map each charging station to its corresponding edge
@@ -57,7 +61,7 @@ class RandomVeh:
         for i in range(self.max_vehicles):
 
             # Select a random origin edge
-            initial_edge = random.choice(list(self.edges))
+            initial_edge = random.choice(self.edges)
 
             # Build the list of possible destinations
             destinations = {}
@@ -87,7 +91,8 @@ class RandomVeh:
 
             # Random departure time
             departure_hour = random.gauss(self.mu, self.sigma)
-            depart_veh = int(departure_hour * 3600)
+            # Not before the current time (the simulation may start later than 0 s)
+            depart_veh = max(int(departure_hour * 3600), int(traci.simulation.getTime()))
 
             traci.vehicle.add(
                 vehID=vehicle_id,
